@@ -90,3 +90,33 @@ dotnet run --project src/EquipmentRental.Api --launch-profile https
 ## Frontend Repository
 
 https://github.com/Anonim722/equipment-rental-marketplace
+
+
+## Equipment API
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | /api/equipment | Get all equipment |
+| GET | /api/equipment/{id} | Get equipment by ID |
+
+Both endpoints retrieve data from PostgreSQL using
+Entity Framework Core.
+
+### Response codes
+
+- 200 OK — successful request.
+- 404 Not Found — equipment with the specified ID does not exist.
+
+### Equipment response example
+
+```json
+{
+  "id": 1,
+  "name": "Bosch Professional Drill",
+  "description": "Cordless professional drill",
+  "category": "Power Tools",
+  "pricePerDay": 15.00,
+  "imageUrl": null,
+  "isAvailable": true
+}
+```
