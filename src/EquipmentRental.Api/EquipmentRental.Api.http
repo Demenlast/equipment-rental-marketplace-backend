@@ -1,0 +1,5 @@
+@EquipmentRental.Api_HostAddress = https://localhost:7274
+
+GET {{EquipmentRental.Api_HostAddress}}/health
+
+###
