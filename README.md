@@ -320,6 +320,21 @@ docker compose down
 
 Database data is preserved in the Docker volume.
 
+## Frontend Integration
+
+The API allows cross-origin requests from the local Next.js
+development server.
+
+- Frontend: http://localhost:3000
+- Backend: https://localhost:7274
+- Swagger: https://localhost:7274/swagger
+
+CORS is configured for the frontend origin.
+
+Both database migrations were successfully applied to a
+clean PostgreSQL database. Equipment endpoints and Identity
+registration and login were verified using Swagger.
+
 ## Frontend Repository
 
 https://github.com/Anonim722/equipment-rental-marketplace
