@@ -1,3 +1,4 @@
+
 using EquipmentRental.Application.DTOs;
 using EquipmentRental.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -17,10 +18,18 @@ public class EquipmentController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<EquipmentDto>>> GetAll()
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<EquipmentDto>>> GetAll(
+        [FromQuery] bool onlyAvailable = false)
     {
-        var equipment = await _context.Equipment
-            .AsNoTracking()
+        var query = _context.Equipment.AsNoTracking();
+
+        if (onlyAvailable)
+        {
+            query = query.Where(e => e.IsAvailable);
+        }
+
+        var equipment = await query
             .OrderBy(e => e.Id)
             .Select(e => new EquipmentDto
             {
