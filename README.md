@@ -1,6 +1,6 @@
 # Equipment Rental Marketplace - Backend
 
-REST API for an equipment rental marketplace that allows users to browse equipment, filter available items, view equipment details, register and sign in.
+REST API for an equipment rental marketplace that allows users to browse equipment, filter available items, view equipment details, register, sign in, confirm email addresses and reset passwords.
 
 ## Team
 
@@ -24,6 +24,8 @@ The backend is deployed on SmarterASP.NET and connected to a hosted PostgreSQL d
 - Equipment details by ID
 - Equipment availability status
 - Server-side availability filtering
+- Equipment photos via ImageUrl
+- Email confirmation and password recovery via Brevo
 - User registration
 - User authentication
 - Bearer token authentication
@@ -47,6 +49,7 @@ The backend is deployed on SmarterASP.NET and connected to a hosted PostgreSQL d
 - Swagger / OpenAPI
 - xUnit
 - EF Core InMemory
+- Brevo transactional email HTTPS API
 - SmarterASP.NET / IIS
 - Git and GitHub
 
@@ -56,6 +59,7 @@ The backend is deployed on SmarterASP.NET and connected to a hosted PostgreSQL d
 equipment-rental-marketplace-backend/
 |-- src/
 |   |-- EquipmentRental.Api/
+|   |   `-- Services/ (BrevoEmailSender.cs, ResendEmailSender.cs)
 |   |-- EquipmentRental.Application/
 |   |-- EquipmentRental.Domain/
 |   `-- EquipmentRental.Infrastructure/
@@ -63,7 +67,8 @@ equipment-rental-marketplace-backend/
 |   `-- EquipmentRental.Tests/
 |-- docs/
 |   |-- seed-equipment.sql
-|   `-- seed-equipment-more.sql
+|   |-- seed-equipment-more.sql
+|   `-- set-equipment-images.sql
 |-- .env.example
 |-- .gitignore
 |-- docker-compose.yml
@@ -201,6 +206,33 @@ The first script adds five sample records and the second adds 19 additional reco
 
 After both scripts, the sample catalog contains 24 items: 21 available and 3 unavailable.
 
+### Equipment Images
+
+After both seed scripts, apply the image URLs:
+
+```powershell
+Get-Content -Raw docs/set-equipment-images.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U equipment_user -d equipment_rental
+```
+
+The script matches equipment by name, so IDs may differ between databases. Images are hosted by the frontend on Vercel. The sample catalog has 23 image URLs; Metabo Circular Saw intentionally has no image (`null`). The frontend should handle missing images.
+
+## Email Service Configuration
+
+`BrevoEmailSender` implements `IEmailSender<ApplicationUser>` and sends transactional emails through the Brevo HTTPS API. `ResendEmailSender` is retained as an alternative implementation, but Brevo is the active provider.
+
+To test registration and email features locally, create a Brevo API key with transactional email access and verify a sender address. Configure these values using .NET User Secrets:
+
+```powershell
+$secureKey = Read-Host "Brevo API key" -AsSecureString
+$apiKey = [System.Net.NetworkCredential]::new("", $secureKey).Password.Trim()
+dotnet user-secrets set "Brevo:ApiKey" "$apiKey" --project src/EquipmentRental.Api
+Remove-Variable apiKey, secureKey
+$sender = Read-Host "Verified Brevo sender email"
+dotnet user-secrets set "Brevo:FromEmail" "$sender" --project src/EquipmentRental.Api
+```
+
+Email configuration is required for successful email delivery. Catalog endpoints and controller tests do not require a Brevo key. Use a real email address you control for manual registration tests. Brevo may rewrite a free-mail sender address to its own sending domain. Never commit API keys.
+
 ## Running the API
 
 Trust the local HTTPS development certificate:
@@ -273,7 +305,7 @@ if (onlyAvailable)
   "description": "Full HD projector",
   "category": "Electronics",
   "pricePerDay": 25.00,
-  "imageUrl": null,
+  "imageUrl": "https://equipment-rental-marketplace-one.vercel.app/equipment/epson-projector.jpg",
   "isAvailable": true
 }
 ```
@@ -289,7 +321,7 @@ The equipment list endpoint returns an array of equipment objects.
   "description": "High pressure washer",
   "category": "Cleaning Equipment",
   "pricePerDay": 20.00,
-  "imageUrl": null,
+  "imageUrl": "https://equipment-rental-marketplace-one.vercel.app/equipment/karcher-k5.jpg",
   "isAvailable": false
 }
 ```
@@ -316,6 +348,10 @@ Authentication is implemented using ASP.NET Core Identity with Entity Framework 
 | POST | `/api/auth/login` | Sign in |
 | POST | `/api/auth/refresh` | Refresh access token |
 | GET | `/api/auth/manage/info` | Get authenticated user information |
+| GET | `/api/auth/confirmEmail` | Confirm email using userId and code from the email link |
+| POST | `/api/auth/resendConfirmationEmail` | Request another confirmation email |
+| POST | `/api/auth/forgotPassword` | Request a password reset code |
+| POST | `/api/auth/resetPassword` | Reset password using the emailed code |
 
 ### Registration
 
@@ -338,7 +374,7 @@ Successful registration returns `200 OK`.
 
 Passwords are hashed by ASP.NET Core Identity before being stored in the database.
 
-The example credentials are for documentation only.
+The example credentials are for documentation only. Use a real address you control for email tests. Registration creates the user before sending the confirmation message; if delivery fails, the account may already exist. Use the resend endpoint instead of registering again.
 
 ### Login
 
@@ -422,6 +458,32 @@ A successful request returns a new access token and refresh token.
 | 200 OK | Successful registration, login or authorized request |
 | 400 Bad Request | Invalid registration data |
 | 401 Unauthorized | Invalid credentials or missing/invalid access token |
+
+### Email Confirmation and Password Recovery
+
+Registration sends an HTML confirmation email. Open its link to confirm the address. The link targets the backend that processed the request (localhost in development or the public HTTPS API in production).
+
+To resend confirmation or request a reset code, use the appropriate POST endpoint with:
+
+```json
+{
+  "email": "YOUR_TEST_EMAIL"
+}
+```
+
+For password recovery, the account must have a confirmed email. Copy the full reset code from the email and submit `POST /api/auth/resetPassword`:
+
+```json
+{
+  "email": "YOUR_TEST_EMAIL",
+  "resetCode": "CODE_FROM_EMAIL",
+  "newPassword": "YOUR_NEW_TEST_PASSWORD"
+}
+```
+
+Replace all placeholders with actual test values. Verify login with the new password. Invalid reset codes return 400. A 200 response from a resend or forgot-password request alone does not establish that a message was delivered; check the recipient inbox or provider logs.
+
+Email confirmation is supported but is not mandatory for login (`RequireConfirmedEmail` is disabled). The frontend handles the recovery forms; Identity generates and validates the tokens.
 
 ## Frontend Integration
 
@@ -534,6 +596,9 @@ The following API scenarios have been verified:
 | POST /api/auth/login with invalid credentials | 401 Unauthorized |
 | GET /api/auth/manage/info without token | 401 Unauthorized |
 | GET /api/auth/manage/info with valid token | 200 OK |
+| POST /api/auth/resendConfirmationEmail (local, Brevo) | 200 OK, email received |
+| GET /api/auth/confirmEmail (hosted) | Email confirmed |
+| POST /api/auth/forgotPassword (hosted, Brevo) | 200 OK, reset code received |
 
 The item counts and specific equipment IDs refer to the current hosted sample catalog.
 
@@ -578,12 +643,14 @@ Production configuration is provided through hosting environment variables.
 | ASPNETCORE_ENVIRONMENT | Production |
 | ConnectionStrings__DefaultConnection | Hosted PostgreSQL connection string |
 | Swagger__Enabled | Enables Swagger in production when set to true |
+| Brevo__ApiKey | Secret Brevo API key |
+| Brevo__FromEmail | Verified Brevo sender address |
 
 Production database credentials are not stored in the repository.
 
 Swagger is enabled automatically in Development and can be enabled explicitly in Production.
 
-Apply database migrations to the target database before starting the API.
+Apply database migrations to the target database before starting the API. Apply the three catalog SQL scripts as needed. Back up the current deployment, preserve the hosting configuration, and restart the IIS application pool after updating the application. Verify health, catalog counts, email delivery and the public confirmation URL.
 
 ## Security
 
@@ -595,7 +662,7 @@ Apply database migrations to the target database before starting the API.
 - Local credentials stored using .NET User Secrets
 - Production credentials stored in hosting configuration
 
-Never commit database passwords, access tokens, refresh tokens or private configuration files to GitHub.
+Never commit database passwords, email API keys, access tokens, refresh tokens, password reset codes or private configuration files to GitHub. For a public production service, add rate limiting for email/authentication endpoints and review email failure handling and token persistence.
 
 ## Clean Setup Verification
 
@@ -607,11 +674,11 @@ To verify the project from a clean clone:
 4. Start PostgreSQL using Docker Compose.
 5. Configure the database connection using User Secrets.
 6. Apply all migrations to a fresh local database.
-7. Insert the sample equipment data using both SQL scripts.
+7. Insert the sample equipment data using both seed scripts and apply set-equipment-images.sql. Configure Brevo User Secrets before testing email features.
 8. Build the solution and run all automated tests.
 9. Start the API and open Swagger.
 10. Verify the catalog, availability filter and equipment details.
-11. Register a user and verify login and bearer authentication.
+11. Register a test user, confirm email, request and use a reset code, and verify login and bearer authentication.
 12. Connect the frontend and verify the complete user flow.
 
 ## Stopping the Application
@@ -640,3 +707,5 @@ Equipment endpoints, availability filtering, registration, login and bearer auth
 All six automated controller tests passed on December 7, 2026.
 
 The hosted API and local database contain 24 sample items (21 available and 3 unavailable). CORS preflight for the hosted Vercel frontend has been verified. The final project defense includes frontend integration verification and a clean-clone setup demonstration.
+
+Email confirmation and password recovery email delivery through Brevo were verified on the hosted API on December 7, 2026. A complete password reset and subsequent login were verified locally with Resend; the final hosted reset/login and full frontend regression test remain to be completed. The latest clean-clone build and six tests passed before the email and image changes; a full clean setup of the final revision remains to be verified.

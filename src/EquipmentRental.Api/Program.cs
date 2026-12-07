@@ -1,3 +1,4 @@
+using EquipmentRental.Api.Services;
 using EquipmentRental.Infrastructure.Identity;
 using EquipmentRental.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -39,6 +40,10 @@ builder.Services.AddIdentityApiEndpoints<ApplicationUser>(options =>
 
 builder.Services.AddAuthorization();
 
+builder.Services.AddHttpClient<
+    IEmailSender<ApplicationUser>,
+    BrevoEmailSender>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment() ||
@@ -51,6 +56,8 @@ if (app.Environment.IsDevelopment() ||
 app.UseHttpsRedirection();
 
 app.UseCors("Frontend");
+
+app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
