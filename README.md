@@ -11,6 +11,7 @@ REST API for an equipment rental marketplace that allows users to browse equipme
 
 The backend is deployed on SmarterASP.NET and connected to a hosted PostgreSQL database.
 
+- Frontend: https://equipment-rental-marketplace-one.vercel.app
 - API: https://demenlast-001-site1.dtempurl.com
 - Swagger: https://demenlast-001-site1.dtempurl.com/swagger
 - Health Check: https://demenlast-001-site1.dtempurl.com/health
@@ -61,7 +62,8 @@ equipment-rental-marketplace-backend/
 |-- tests/
 |   `-- EquipmentRental.Tests/
 |-- docs/
-|   `-- seed-equipment.sql
+|   |-- seed-equipment.sql
+|   `-- seed-equipment-more.sql
 |-- .env.example
 |-- .gitignore
 |-- docker-compose.yml
@@ -181,11 +183,13 @@ After applying the migrations, insert sample equipment records:
 
 ```powershell
 Get-Content -Raw docs/seed-equipment.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U equipment_user -d equipment_rental
+
+Get-Content -Raw docs/seed-equipment-more.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U equipment_user -d equipment_rental
 ```
 
-The seed script adds five sample equipment records. Existing sample records with the same names are not inserted again.
+The first script adds five sample records and the second adds 19 additional records. Existing sample records with the same names are not inserted again.
 
-### Sample Catalog
+### Original Sample Catalog
 
 | Equipment | Category | Price Per Day | Available |
 |---|---|---:|---|
@@ -195,7 +199,7 @@ The seed script adds five sample equipment records. Existing sample records with
 | Karcher K5 | Cleaning Equipment | 20.00 | No |
 | Bosch Professional Drill | Power Tools | 15.00 | Yes |
 
-The sample catalog contains four available items and one unavailable item.
+After both scripts, the sample catalog contains 24 items: 21 available and 3 unavailable.
 
 ## Running the API
 
@@ -425,11 +429,12 @@ The frontend is developed using Next.js and communicates with the backend throug
 
 ### Development Addresses
 
-- Frontend: http://localhost:3000
+- Local Frontend: http://localhost:3000
+- Hosted Frontend: https://equipment-rental-marketplace-one.vercel.app
 - Local Backend: https://localhost:7274
 - Hosted Backend: https://demenlast-001-site1.dtempurl.com
 
-CORS is configured to allow requests from `http://localhost:3000`.
+CORS is configured to allow requests from `http://localhost:3000` and `https://equipment-rental-marketplace-one.vercel.app`. The hosted origin must not have a trailing slash.
 
 Additional frontend deployment origins must be explicitly configured if required.
 
@@ -518,9 +523,9 @@ The following API scenarios have been verified:
 | Request | Expected Result |
 |---|---|
 | GET /health | 200 OK |
-| GET /api/equipment | 200 OK, 5 items |
-| GET /api/equipment?onlyAvailable=true | 200 OK, 4 items |
-| GET /api/equipment?onlyAvailable=false | 200 OK, 5 items |
+| GET /api/equipment | 200 OK, 24 items |
+| GET /api/equipment?onlyAvailable=true | 200 OK, 21 items |
+| GET /api/equipment?onlyAvailable=false | 200 OK, 24 items |
 | GET /api/equipment/1 | 200 OK |
 | GET /api/equipment/4 | 200 OK, unavailable item |
 | GET /api/equipment/999 | 404 Not Found |
@@ -554,7 +559,7 @@ curl.exe -i "$baseUrl/api/equipment/4"
 curl.exe -i "$baseUrl/api/equipment/999"
 ```
 
-For local verification, change `$baseUrl` to `https://localhost:7274`.
+For local verification, change `$baseUrl` to `https://localhost:7274`. Equipment IDs may differ between databases; select the appropriate IDs from the catalog.
 
 ## Production Deployment
 
@@ -602,7 +607,7 @@ To verify the project from a clean clone:
 4. Start PostgreSQL using Docker Compose.
 5. Configure the database connection using User Secrets.
 6. Apply all migrations to a fresh local database.
-7. Insert the sample equipment data.
+7. Insert the sample equipment data using both SQL scripts.
 8. Build the solution and run all automated tests.
 9. Start the API and open Swagger.
 10. Verify the catalog, availability filter and equipment details.
@@ -634,4 +639,4 @@ Equipment endpoints, availability filtering, registration, login and bearer auth
 
 All six automated controller tests passed on December 7, 2026.
 
-The final project defense includes frontend integration verification and a clean-clone setup demonstration.
+The hosted API and local database contain 24 sample items (21 available and 3 unavailable). CORS preflight for the hosted Vercel frontend has been verified. The final project defense includes frontend integration verification and a clean-clone setup demonstration.
